@@ -1,0 +1,10 @@
+gateway:
+  server:
+    host: "0.0.0.0"
+    port: 8080
+    output-console: false
+  routes:
+    - id: id
+      uri: http://example.org/
+      predicates:
+        - Path=/demo/**

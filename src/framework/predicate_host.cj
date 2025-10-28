@@ -1,0 +1,82 @@
+package gateway_cj.framework
+
+import std.collection.*
+import stdx.encoding.json.*
+import gateway_cj.framework.log.*
+
+/**
+* Host路由断言获取
+*/
+public class HostPredicateParser {
+    private static let logger:Logger = Logger.getLogger()
+    public func HostDateMatch(configJson: JsonValue) : ArrayList<String> {  
+        
+        let result = ArrayList<String>()  
+
+        if (ConfigManager.getKind(configJson.kind()) == 3) {
+            //处理字符串形式："Host=**.somehost..."
+            let predStr = configJson.asString().getValue()
+            if (predStr.startsWith("Host=")) {
+                let patternStr = predStr.split("Host=")[1]
+                let patternList = patternStr.split(",")
+                if (patternList.isEmpty()) {
+                    logger.info("ERROR: Host pattern is empty: ${predStr}")
+                } else {
+                    for (pattern in patternList) {
+                        result.add(pattern.replace(" ", ""))
+                    }
+                }
+            }
+        }  else if (ConfigManager.getKind(configJson.kind()) == 1) {
+            //处理对象形式：{ "name": "Host", "args": { "pattern": [ "..." ] } }
+            let predObj = configJson.asObject().getFields()
+            if (predObj.contains("name")) {
+                let nameVal = predObj.get("name").getOrThrow()
+                //检查 name 是否为字符串且等于 "Host"
+                if (ConfigManager.getKind(nameVal.kind()) == 3 && nameVal.asString().getValue() == "Host") {
+                    if (predObj.contains("args")) {
+                        let argsVal = predObj.get("args").getOrThrow()
+                        //确保 args 是一个对象
+                        if (ConfigManager.getKind(argsVal.kind()) == 1) {
+                            let argsObj = argsVal.asObject().getFields()
+                            if (argsObj.contains("pattern")) {
+                                let patternVal = argsObj.get("pattern").getOrThrow()
+                                let patternKind = ConfigManager.getKind(patternVal.kind())
+                                if (patternKind == 2) {
+                                    //pattern 是数组 [ ... ]
+                                    let patternArray = patternVal.asArray().getItems()
+                                    for (item in patternArray) {
+                                        if (ConfigManager.getKind(item.kind()) == 3) {
+                                            //数组项是字符串
+                                            let patternStr = item.asString().getValue().replace(" ", "")
+                                            if (!patternStr.isEmpty()) {
+                                                result.add(patternStr)  //添加每个 pattern 字符串
+                                            }
+                                        } else {
+                                            logger.info("ERROR: Each item in 'pattern' array must be a string, but found: ${item}")
+                                        }
+                                    }    
+                                } else if (patternKind == 3) {
+                                    //兼容：pattern 是单个字符串，此类型在配置合并时遗漏，稍后需完善
+                                    let patternStr = patternVal.asString().getValue().replace(" ", "")
+                                    if (!patternStr.isEmpty()) {
+                                        result.add(patternStr)
+                                    }
+                                } else {
+                                    logger.info("ERROR: 'pattern' must be a string or array of strings, but found kind: ${patternKind}")
+                                }
+                            } else {
+                                logger.info("ERROR: Missing 'pattern' field in Host args: ${argsObj}")
+                            }
+                        } else {
+                            logger.info("ERROR: 'args' must be a JSON object")
+                        }
+                    } else {
+                        logger.info("ERROR: Missing 'args' field in Host predicate")
+                    }
+                }
+            }
+        }
+        return result
+    }
+}                

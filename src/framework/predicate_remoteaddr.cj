@@ -1,0 +1,84 @@
+package gateway_cj.framework
+
+import std.collection.*
+import stdx.encoding.json.*
+import gateway_cj.framework.log.*
+
+/**
+* RemoteAddr路由断言获取
+*/
+public class RemoteAddrPredicateParser {
+    private static let logger:Logger = Logger.getLogger()
+    public func RemoteAddrDateMatch(configJson: JsonValue) : ArrayList<String> {  
+        
+        let result = ArrayList<String>()  
+
+        if (ConfigManager.getKind(configJson.kind()) == 3) {
+            //处理字符串形式："RemoteAddr=2001:db8::/32,..."
+            let predStr = configJson.asString().getValue()
+            if (predStr.startsWith("RemoteAddr=")) {
+                let sourceStr = predStr.split("RemoteAddr=")[1]
+                let sourceList = sourceStr.split(",")
+                if (sourceList.isEmpty()) {
+                    logger.info("ERROR: RemoteAddr source is empty: ${predStr}")
+                } else {
+                    for (source in sourceList) {
+                        result.add(source.replace(" ", ""))
+                    }
+                }
+            }
+        }  else if (ConfigManager.getKind(configJson.kind()) == 1) {
+            //处理对象形式：{ "name": "RemoteAddr", "args": { "sources": [ "..." ] } }
+            let predObj = configJson.asObject().getFields()
+            if (predObj.contains("name")) {
+                let nameVal = predObj.get("name").getOrThrow()
+                //检查 name 是否为字符串且等于 "RemoteAddr"
+                if (ConfigManager.getKind(nameVal.kind()) == 3 && nameVal.asString().getValue() == "RemoteAddr") {
+                    if (predObj.contains("args")) {
+                        let argsVal = predObj.get("args").getOrThrow()
+                        //确保 args 是一个对象
+                        if (ConfigManager.getKind(argsVal.kind()) == 1) {
+                            let argsObj = argsVal.asObject().getFields()
+                            if (argsObj.contains("sources")) {
+                                let sourceVal = argsObj.get("sources").getOrThrow()
+                                let sourceKind = ConfigManager.getKind(sourceVal.kind())
+                                if (sourceKind == 2) {
+                                    //sources 是数组 [ ... ]
+                                    let sourceArray = sourceVal.asArray().getItems()
+                                    for (item in sourceArray) {
+                                        if (ConfigManager.getKind(item.kind()) == 3) {
+                                            //数组项是字符串
+                                            let sourceStr = item.asString().getValue().replace(" ", "")
+                                            if (!sourceStr.isEmpty()) {
+                                                result.add(sourceStr)  //添加每个 sources 字符串
+                                            }
+                                        } else {
+                                            logger.info("ERROR: Each item in 'sources' array must be a string, but found: ${item}")
+                                        }
+                                    }    
+                                } else if (sourceKind == 3) {
+                                    //兼容：methods 是单个字符串，此类型在配置合并时遗漏，稍后需完善
+                                    let sourceStr = sourceVal.asString().getValue().replace(" ", "")
+                                    if (!sourceStr.isEmpty()) {
+                                        result.add(sourceStr)
+                                    }
+                                } else {
+                                    logger.info("ERROR: 'sources' must be a string or array of strings, but found kind: ${sourceKind}")
+                                }
+                            } else {
+                                logger.info("ERROR: Missing 'sources' field in Host args: ${argsObj}")
+                            }
+                        } else {
+                            logger.info("ERROR: 'args' must be a JSON object")
+                        }
+                    } else {
+                        logger.info("ERROR: Missing 'args' field in RemoteAddr predicate")
+                    }
+                }
+            }
+        }
+        return result
+    }
+}                
+   
+         

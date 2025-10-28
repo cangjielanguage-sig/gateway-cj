@@ -1,0 +1,24 @@
+[package]
+  cjc-version = "1.0.0"
+  name = "gateway_unit_test"
+  description = ""
+  version = "1.0.0"
+  target-dir = ""
+  src-dir = "src"
+  output-type = "executable"
+  compile-option = "-Woff all"
+  override-compile-option = ""
+  link-option = "-lcrypto"
+  package-configuration = {}
+
+[dependencies]
+  gateway_cj = { path = "../../../gateway-cj"  ,output-type = "static"}
+
+[target.x86_64-unknown-linux-gnu]
+  [target.x86_64-unknown-linux-gnu.bin-dependencies]
+    path-option = [ "${CANGJIE_STDX_PATH}/linux_x86_64_llvm/dynamic/stdx" ]
+  
+  
+[target.x86_64-w64-mingw32]                                                     
+  [target.x86_64-w64-mingw32.bin-dependencies]
+    path-option = [ "${CANGJIE_STDX_PATH}/windows_x86_64_llvm/dynamic/stdx" ]

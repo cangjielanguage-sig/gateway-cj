@@ -1,0 +1,65 @@
+gateway:
+  server:
+    host: "127.0.0.1"
+    port: 9999
+    application-name: SpringCloudGateway
+    profiles-active: dev # 当前环境为dev   
+    output-console: true
+  nacos:
+    #服务注册与发现
+    discovery:
+      server-addr: http://v.32767.net:8848
+      group: DEFAULT_GROUP #默认分组
+      url-path: /nacos/v1/ns/instance/list
+      username: nacos
+      password: BaoLanDe2025
+      namespace: public
+    config:
+      server-addr: http://v.32767.net:8848 # Nacos服务端地址
+      service-name: Cangjie-service
+      group: DEFAULT_GROUP #默认分组
+      url-path: /nacos/v1/cs/configs
+      username: nacos
+      password: BaoLanDe2025
+      namespace: public
+  globals:
+    response-timeout: 200
+    connect-timeout: 200
+    filters:
+      - AllowMethod=GET, POST
+  routes:
+  # ========== 测试组1：Path路由断言测试 ==========
+    - id: test_01  
+      uri: http://cj.systemtest.cn:8888/gateway/case1
+      predicates:
+        - Path=/test1
+  # ========== 测试组2：After路由断言测试 ==========
+    - id: test_02  
+      uri: http://cj.systemtest.cn:8888/gateway/case2
+      predicates:
+        - Path=/test2
+        - After=2025-10-24T00:00:00+08:00[Asia/Shanghai]
+  # ========== 测试组3：Header路由断言测试 ==========
+    - id: test_03  
+      uri: http://cj.systemtest.cn:8888/gateway/case3
+      predicates:
+        - Path=/test3
+        - Header=X-Request-Id, \d+
+  # ========== 测试组4：Host路由断言测试 ==========
+    - id: test_04  
+      uri: http://cj.systemtest.cn:8888/gateway/case4
+      predicates:
+        - Path=/test4
+        - Host=**.map.org,**.list.org  
+  # ========== 测试组5：Method路由断言测试 ==========
+    - id: test_05  
+      uri: http://cj.systemtest.cn:8888/gateway/case5
+      predicates:
+        - Path=/test5
+        - Method=GET      
+  # ========== 测试组6：Query路由断言测试 ==========
+    - id: test_06  
+      uri: http://cj.systemtest.cn:8888/gateway/case6
+      predicates:
+        - Path=/test6
+        - Query=color, gree. 
