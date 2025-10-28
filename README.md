@@ -44,13 +44,14 @@ gateway:
 ```
 
 支持的时间格式：
-yyyy-MM-dd，例：2025-09-01
-yyyy-MM-ddTHH:mm:ss，例：2025-09-01T00:00:00
-yyyy-MM-ddTHH:mm:ss.S，例：2025-09-01T00:00:00.000
-yyyy-MM-ddTHH:mm:ssOOOO，例：2025-09-01T00:00:00+08:00
-yyyy-MM-ddTHH:mm:ss.SOOOO，例：2025-09-01T00:00:00.000+08:00
-yyyy-MM-ddTHH:mm:ssOOOOz，例：2025-09-01T00:00:00+08:00[Asia/Shanghai]
-yyyy-MM-ddTHH:mm:ss.SOOOOz，例：2025-09-01T00:00:00.000+08:00[Asia/Shanghai]
+
+- yyyy-MM-dd，例：2025-09-01 
+- yyyy-MM-ddTHH:mm:ss，例：2025-09-01T00:00:00 
+- yyyy-MM-ddTHH:mm:ss.S，例：2025-09-01T00:00:00.000 
+- yyyy-MM-ddTHH:mm:ssOOOO，例：2025-09-01T00:00:00+08:00 
+- yyyy-MM-ddTHH:mm:ss.SOOOO，例：2025-09-01T00:00:00.000+08:00 
+- yyyy-MM-ddTHH:mm:ssOOOOz，例：2025-09-01T00:00:00+08:00[Asia/Shanghai] 
+- yyyy-MM-ddTHH:mm:ss.SOOOOz，例：2025-09-01T00:00:00.000+08:00[Asia/Shanghai] 
 
 ## Before路由断言
 
