@@ -21,7 +21,7 @@ gateway:
     - id: CangjieDemo
       uri: http://example.org/
       predicates:
-        - Path=/demo
+        - Path=/demo/**
 ```
 
 执行 ./bin/startup.sh 启动服务
