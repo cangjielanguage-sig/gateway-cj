@@ -1,3 +1,16 @@
+# gateway-cj：仓颉语言实现的微服务网关
+
+<p align="center">
+<img alt="" src="https://img.shields.io/badge/release-v1.0.0-brightgreen" style="display: inline-block;" />
+<img alt="" src="https://img.shields.io/badge/build-pass-brightgreen" style="display: inline-block;" />
+<img alt="" src="https://img.shields.io/badge/cjc-v1.0.0-brightgreen" style="display: inline-block;" />
+<img alt="" src="https://img.shields.io/badge/cjcov-NA-red" style="display: inline-block;" />
+<img alt="" src="https://img.shields.io/badge/project-open-brightgreen" style="display: inline-block;" />
+</p>
+
+## <img alt="" src="./docs/images/readme-icon-introduction.png" style="display: inline-block;" width=3%/> 1 介绍
+
+仓颉原生微服务网关。已适配仓颉1.0.0 LTS版本 <br>
 # 快速开始
 
 解压介质包，结构如下
@@ -483,10 +496,15 @@ gateway:
     - id: RouteLineConf
       uri: http://example.org/
       predicates:
-        - After=2025-09-01T00:00:00+08:00[Asia/Shanghai]
-        - Before=2025-09-01T08:00:00+08:00[Asia/Shanghai]
+        - After=2025-09-01
+        - Before=2025-11-01T08:00:00
         - Between=2025-01-20T17:42:47.789-07:00[America/Denver], 2026-01-21T17:42:47.789-07:00[America/Denver]
         - Cookie=chocolate, ch.p
+        - Header=X-Request-Id:\id+
+        - Host=**.list.org, **.map.org
+        - Method=GET,POST
+        - Path=/green,/yellow/*,false
+        - Query=colors, blu.
         - RemoteAddr=192.168.1.0/24, 10.0.0.1/32, 2001:db8::/32, ::1/128
         - XForwardedRemoteAddr=192.168.1.1/24, 192.168.0.1/16
       filters:
@@ -502,31 +520,46 @@ gateway:
     - id: RouteObjConf
       uri: http://example.org/
       predicates:
+        - name: After
+          args:
+            datetime: 2025-10-01T08:00:00+08:00[Asia/Shanghai]
+        - name: Before
+          args:
+            datetime: 2025-12-11T16:00:00+08:00[Asia/Shanghai]
+        - name: Before
+          args:
+            datetime1: 2025-11-01T08:00:00+08:00[Asia/Shanghai]
+            datetime2: 2025-12-11T16:00:00+08:00[Asia/Shanghai]
+        - name: Cookie
+          args:
+            name: session
+            regexp: a-zA-Z0-9 
         - name: Header
           args:
             header: X-Request-Id
             regexp: \d+
-        - name: Path
-          args:
-            patterns: /api/v1/**
-            #测试matchTrailingSlash配置功能
-            matchTrailingSlash: false  # 仅对这个 Path 
-        - name: XForwardedRemoteAddr
-          args:
-            sources: 192.168.1.1/24, 10.0.0.1/8, 172.16.0.1/12
-        - Method=GET
         - name: Host
           args:
             pattern: 
               - "**.map.org"
               - "**.list.org"
-        - name: After
+        - name: Method
           args:
-            datetime: 2025-01-01T00:00:00+08:00[Asia/Shanghai]
-        - name: Cookie
+            methods: GET 
+        - name: Path
           args:
-            name: session
-            regexp: a-zA-Z0-9 
+            patterns: /api/v1/**
+            matchTrailingSlash: false  
+        - name: Query
+          args:
+            param: colors
+            regexp: red
+        - name: RemoteAddr
+          args:
+            sources: 2001:db8::/32  
+        - name: XForwardedRemoteAddr
+          args:
+            sources: 192.168.1.1/24 
     - id: RouteHttps
       uri: https://example.org/
       tls:
