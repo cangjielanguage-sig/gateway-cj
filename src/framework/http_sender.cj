@@ -69,6 +69,8 @@ public class HttpSender {
                     clientBuilder.tlsConfig(tlsConfig)
                 }
             }
+            var headers = context.request.headers
+            headers.set("Host",routeURL.hostName)
 
             let client = clientBuilder.build()
             var httpRequest: HttpRequest = HttpRequestBuilder().method(request.method)
