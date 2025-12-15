@@ -24,9 +24,13 @@
 package gateway_cj.framework
 
 import std.collection.*
+import std.collection.concurrent.*
+import stdx.encoding.json.*
+import std.random.*
 import gateway_cj.framework.log.*
+import std.unittest.prop_test.RandomSource
 
-//组内路由及权重
+// 组内路由及权重
 public struct WeightedRoute {
     let route: Route
     let weight: Int
@@ -37,28 +41,32 @@ public struct WeightedRoute {
     }
 }
 
+// 权重相关数据
+private struct WeightSnapshot {
+    let configweight: HashMap<String, HashMap<String, Int64>>
+    let weightdata: HashMap<String, ArrayList<(String, Int64)>>
+
+    public init(
+        configweight: HashMap<String, HashMap<String, Int64>>,
+        weightdata: HashMap<String, ArrayList<(String, Int64)>>
+    ) {
+        this.configweight = configweight
+        this.weightdata = weightdata
+    }
+}
+
 public class WeightRoutingManager {
 
-    private static let logger:Logger = Logger.getLogger()
-    //包含权重的配置信息列表
-    private var configweight: HashMap<String, HashMap<String, HashMap<String, Int64>>> = HashMap()
+    private static let logger: Logger = Logger.getLogger()
 
-    //权重数据列表（按 group 分组）
-    private var weightdata: HashMap<String, HashMap<String, ArrayList<(String, Int64)>>> = HashMap()
+    // 静态实例，方便使用
+    public static let shared: WeightRoutingManager = WeightRoutingManager()
 
-    //最终生成的断言函数
-    private var weightPredicates: HashMap<String, HashMap<String, (ServerWebExchange) -> Bool>> = HashMap()
+    private var currentSnapshot: WeightSnapshot = WeightSnapshot(HashMap(), HashMap())
 
-    //Nacos 配置管理器实例（可复用）
-    private var configManager: NacosConfigManager = NacosConfigManager("", "", "", "")
-
-    /**
-     * 构建权重组哈希表（将所有路由按 group 分组，提取 weight）
-     */
-    private func buildWeightGroupTable(weightdata: HashMap<String, HashMap<String, Int64>>): HashMap<String, ArrayList<(String, Int64)>> {
+    private func buildWeightGroupTable(weightgroup: HashMap<String, HashMap<String, Int64>>): HashMap<String, ArrayList<(String, Int64)>> {
         let groupTable: HashMap<String, ArrayList<(String, Int64)>> = HashMap()
-        
-        for ((routeId, weightMap) in weightdata) {
+        for ((routeId, weightMap) in weightgroup) {
             for ((group, weight) in weightMap) {
                 if (!groupTable.contains(group)) {
                     groupTable.add(group, ArrayList<(String, Int64)>())
@@ -70,65 +78,76 @@ public class WeightRoutingManager {
         return groupTable
     }
 
-    /**
-     * 从 Nacos 加载权重配置，并生成对应的路由断言函数
-     */
-    public func loadWeightConfiguration(servername: String, servegroup: String) {
-        //获取 Nacos 配置
-        let config = configManager.getConfig(servername, servegroup)
-        
-        //解析配置
-        let weightpredicate = WeightPredicateParser()
-        let configdata = weightpredicate.WeightDateMatch(config)  // 返回 HashMap<String, HashMap<String, Int64>>
-        
-        //缓存配置
-        configweight.add(servername, configdata)
-        let groupedByGroup = buildWeightGroupTable(configdata)
-        weightdata.add(servername, groupedByGroup)
-        
-        //为每个 group 生成断言函数
-        let predicatesForService: HashMap<String, (ServerWebExchange) -> Bool> = HashMap()
-        
-        for ((group, routeWeightList) in groupedByGroup) {
-            let weightedRoutes: ArrayList<WeightedRoute> = ArrayList()
-            for ((routeId, weight) in routeWeightList) {
-                let route = Route()  
-                route.id = routeId
-                let weightedRoute = WeightedRoute(route, weight)  
-                weightedRoutes.add(weightedRoute)
+    public func loadWeightConfiguration(configjson: JsonValue) {
+        let weightpredicate = WeightMatcher()
+        let configdata = weightpredicate.WeightDataMatch(configjson)
+        let weightdataMap = buildWeightGroupTable(configdata)
+        this.currentSnapshot = WeightSnapshot(configdata, weightdataMap)
+    }
+
+    public func getGroupByRouteId(routeId: String): String {
+        if (!this.currentSnapshot.configweight.contains(routeId)) {
+            return ""
+        } else {
+            let groupweightmap = this.currentSnapshot.configweight.get(routeId).getOrThrow()
+            if (!groupweightmap.isEmpty()) {
+                for ((group, weight) in groupweightmap) {
+                    return group
+                }
+            } 
+            return "" 
+        }
+    }
+
+    public func selectOne(group: String, candidates: List<Route>): Option<Route> {
+        // 1. 从快照中获取该 group 的 (routeId, weight) 列表
+        let snapshot = this.currentSnapshot
+        if (!snapshot.weightdata.contains(group)) {
+            return None
+        }
+
+        let routeWeightList = snapshot.weightdata.get(group).getOrThrow()
+        if (routeWeightList.isEmpty()) {
+            return None
+        }
+
+        // 2. 构建 routeId -> weight 映射（便于快速查找）
+        let weightMap: HashMap<String, Int64> = HashMap()
+        for ((routeId, weight) in routeWeightList) {
+            weightMap.add(routeId, weight)
+        }
+
+        // 3. 计算总权重（仅限 candidates 中存在的 route）
+        var totalWeight: Int64 = 0
+        var validRoutes: ArrayList<Route> = ArrayList()
+        for (route in candidates) {
+            if (weightMap.contains(route.id)) {
+                let w = weightMap.get(route.id).getOrThrow()
+                totalWeight = totalWeight + w
+                validRoutes.add(route)
             }
-            
-            //使用工厂创建断言函数
-            let predicateFunc = WeightRoutePredicateFactory.createWeightPredicate(weightedRoutes)
-            
-            //存入该服务的断言映射
-            predicatesForService.add(group, predicateFunc)
         }
-        
-        //缓存该服务的所有断言
-        weightPredicates.add(servername, predicatesForService)
-        
-        //打印日志
-        // logger.info("Weight predicates generated for service: ${servername}")
-    }
 
-    /**
-     * 获取指定服务和 group 的断言函数
-     */
-    public func getPredicate(servername: String, group: String): Option<(ServerWebExchange) -> Bool> {
-        match (weightPredicates.get(servername)) {
-            case Some(serviceMap) => return serviceMap.get(group)
-            case None => return None
+        if (validRoutes.isEmpty() || totalWeight <= 0) {
+            return None
         }
-    }
 
-    /**
-     * 清除指定服务的缓存
-     */
-    public func clearCache(servername: String): Unit {
-        configweight.remove(servername)
-        weightdata.remove(servername)
-        weightPredicates.remove(servername)
+        // 4. 生成 [1, totalWeight] 范围内的随机数
+        let randomValue = Random().nextInt64(totalWeight) + 1
+
+        // 5. 遍历 validRoutes，按权重累积匹配
+        var accumulated: Int64 = 0
+        for (route in validRoutes) {
+            let w = weightMap.get(route.id).getOrThrow()
+            accumulated = accumulated + w
+            if (randomValue <= accumulated) {
+                return Some(route)
+            }
+        }
+
+        // 6. 安全兜底，返回第一个
+        return Some(validRoutes[0])
     }
 }
+
 

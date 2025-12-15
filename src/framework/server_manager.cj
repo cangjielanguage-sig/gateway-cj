@@ -128,6 +128,7 @@ public class ServerManager {
             case "cookie" => AddCookiePredicate(predicate)
             case "header" => AddHeaderPredicate(predicate)
             case "query" => AddQueryPredicate(predicate)
+            case "weight" => AddWeightPredicate(predicate)
             case _ => throw Exception("cannot paser predicate string:${predicate.toString()}")
         }
     }
@@ -154,6 +155,7 @@ public class ServerManager {
             case "setresponseheader" => SetResponseHeaderFilter(filterStr)
             case "setstatus" => SetStatusFilter(filterStr)
             case "stripprefix" => StripPrefixFilter(filterStr)
+            case "requestratelimiter" => RequestRateLimiterFilter(filterStr)
             case _ => throw Exception("cannot paser filter string:${filterStr}")
         }
     }
@@ -231,8 +233,8 @@ public class ServerManager {
     }
 
     private static func loadApollo(apolloObj : JsonObject) : JsonValue {
-        if (!apolloObj.get("token").isSome()) {
-            throw Exception("未找到 gateway.apollo.token 配置项，请检查配置")
+        if (!apolloObj.get("token").isSome() && !apolloObj.get("access-key-secret").isSome()) {
+            throw Exception("未找到 gateway.apollo.token 或 gateway.apollo.access-key-secret 配置项，请检查配置")
         }
         if (!apolloObj.get("server-addr").isSome()) {
             throw Exception("未找到 gateway.apollo.server-addr 配置项，请检查配置")
@@ -249,19 +251,34 @@ public class ServerManager {
         if (!apolloObj.get("namespace").isSome()) {
             throw Exception("未找到 gateway.apollo.namespace 配置项，请检查配置")
         }
-
-        let token = apolloObj.get("token").getOrThrow().asString().getValue()
+        var token = ""
+        var accesskey = ""
+        if (apolloObj.get("token").isSome()) {
+            token = apolloObj.get("token").getOrThrow().asString().getValue()
+        }
+        //新增accesskey访问功能
+        if (apolloObj.get("access-key-secret").isSome()) {
+            accesskey = apolloObj.get("access-key-secret").getOrThrow().asString().getValue()
+        }
         let serverAddr = apolloObj.get("server-addr").getOrThrow().asString().getValue()
         let env = apolloObj.get("env").getOrThrow().asString().getValue()
         let appid = apolloObj.get("appid").getOrThrow().asString().getValue()
         let cluster = apolloObj.get("cluster").getOrThrow().asString().getValue()
         let namespace = apolloObj.get("namespace").getOrThrow().asString().getValue()
-
-        let client = ApolloClient(token, serverAddr, env, appid, cluster, namespace)
-        var config = client.getConfig()
-
-        let apolloConfig = ConfigManager.readYamlFromBuffer(config.toArray())
-        return apolloConfig
+        //token访问优先，但由于两种访问方式的serverAddr配置上存在差异，请不要同时配置
+        if (!token.isEmpty())
+        {
+            let client = ApolloClientwithToken(token, serverAddr, env, appid, cluster, namespace)
+            var config = client.getConfig()
+            let apolloConfig = ConfigManager.readYamlFromBuffer(config.toArray())
+            return apolloConfig
+        } else {
+            let client = ApolloClientWithAccessKey(appid, cluster, namespace, serverAddr, accesskey)
+            var config = client.getConfig()
+            let apolloConfig = ConfigManager.readYamlFromBuffer(config.toArray())
+            println(apolloConfig.toJsonString())
+            return apolloConfig
+        }
     }
 
     private static func loadNacos(nacosObj : JsonObject) : JsonValue {
@@ -433,6 +450,10 @@ public class ServerManager {
             tl.level = LogLevel.DEBUG
             setGlobalLogger(tl)
         }
+        
+        // 配置分流选择器
+        let configObj = serverValue.asObject()
+        WeightRoutingManager.shared.loadWeightConfiguration(configObj)
 
         var builder = ServerBuilder().addr(host).port(UInt16(port)).distributor(NaiveDistributor())
         var httpStr = "http"

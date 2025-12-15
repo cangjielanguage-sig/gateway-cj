@@ -23,152 +23,148 @@
 
 package gateway_cj.framework
 
+import stdx.encoding.json.*
 import std.collection.*
 import std.convert.*
-import std.unicode.*
 import gateway_cj.framework.log.*
 
 /**
 * Weight路由断言获取
 */
-public class WeightPredicateParser {
+public class WeightMatcher {
+
     private static let logger:Logger = Logger.getLogger()
-    public func WeightDateMatch(configdata: String): HashMap<String, HashMap<String, Int64>> {
+
+    public func WeightDataMatch(configJson: JsonValue): HashMap<String, HashMap<String, Int64>> {
+        
         let result: HashMap<String, HashMap<String, Int64>> = HashMap()
-        var routeid = ArrayList<String>()
-        var routecount = 0
-        var isend = false
 
-        //判断是否为空
-        if (configdata.isEmpty() || configdata.size == 0) {
-            logger.info("Not find configdata")
-            return result 
+        if (ConfigManager.getKind(configJson.kind()) != 1) {
+            logger.info("配置数据无效: 根节点不是JSON对象")
+            return result
         }
+        let jsonObj = configJson.asObject().getFields()
 
-        //按行分割配置内容
-        let lines = configdata.split("\n")
-        let length = lines.size
+        if (!jsonObj.contains("gateway")) {
+            logger.info("配置数据无效：缺少 'gateway' 字段")
+            return result
+        }
+        let gatewayVal = jsonObj.get("gateway").getOrThrow()
 
-        //遍历每一行寻找predicates部分
-        for (i in 0 .. length) { 
-            //去除首尾空白字符并跳过空行或注释
-            let line = lines[i]
-            let trimmedLine = line.trim()
-            if (trimmedLine.size == 0 || trimmedLine.startsWith("#")) {
+        if (ConfigManager.getKind(gatewayVal.kind()) != 1) {
+            logger.info("配置数据无效：'gateway' 字段不是对象")
+            return result
+        }
+        let gatewayObj = gatewayVal.asObject().getFields()
+
+        if (!gatewayObj.contains("routes")) {
+            logger.info("配置数据无效：缺少 'gateway.routes' 字段")
+            return result
+        }
+        let routesVal = gatewayObj.get("routes").getOrThrow()
+        if (ConfigManager.getKind(routesVal.kind()) != 2) {
+            logger.info("配置数据无效：'gateway.routes' 字段不是数组")
+            return result
+        }
+        let routesArr = routesVal.asArray()
+
+        var routeIndex = 0
+        for (routeVal in routesArr.getItems()) {  
+            if (ConfigManager.getKind(routeVal.kind()) != 1) {
+                logger.info("警告: routes 数组中第 ${routeIndex + 1} 个元素不是对象，已跳过")
+                routeIndex += 1
                 continue
             }
+            let routeObj = routeVal.asObject().getFields()
 
-            //通过"- id:"分割每个路由
-            if (trimmedLine.startsWith("- id:")) {
-                routecount = routecount + 1
-                routeid.add(trimmedLine.split("- id:")[1].split("#")[0].trim())
-                let weightmap: HashMap<String, Int64> = HashMap()
-                let count = i + 1
+            if (!routeObj.contains("id")) {
+                logger.info("警告：第 ${routeIndex + 1} 个路由缺少 'id' 字段，已跳过")
+                routeIndex += 1
+                continue
+            }
+            let idVal = routeObj.get("id").getOrThrow()
+            let uriVal = routeObj.get("uri").getOrThrow()
+            if (ConfigManager.getKind(idVal.kind()) != 3) {
+                logger.info("警告：第 ${routeIndex + 1} 个路由的 'id' 不是字符串类型，已跳过")
+                routeIndex += 1
+                continue
+            }
+            
+            let routeId = idVal.asString().toString()
+            let routeUri = uriVal.asString().toString()
+            let weightmap = HashMap<String, Int64>()
 
-                for (j in count .. length) { 
-                    let nextline = lines[j]
-                    let lengthcount = j
-                    let trimmednextLine = nextline.trim()
-
-                    if (lengthcount == (length - 1)) { //判断是否为结尾
-                        isend = true
-                    } else {
-                        isend = false
-                    }
-
-                    if (trimmednextLine.startsWith("- id:") || isend == true) {
-                        if (!weightmap.isEmpty()) {
-                            result.add(routeid[routecount - 1], weightmap)
+            if (!routeObj.contains("predicates")) {
+                routeIndex += 1
+                continue
+            }
+            let predicatesVal = routeObj.get("predicates").getOrThrow()
+            if (ConfigManager.getKind(predicatesVal.kind()) != 2) {
+                logger.info("警告：路由 '${routeId}' 的 'predicates' 字段不是数组，已跳过")
+                routeIndex += 1
+                continue
+            }
+            let predicatesArr = predicatesVal.asArray()
+            for (predVal in predicatesArr.getItems()) {
+                if (ConfigManager.getKind(predVal.kind()) == 3) {
+                    let predStr = predVal.asString().getValue().replace(" ", "")
+                    if (predStr.contains("Weight=")) {
+                        let weightStr = predStr.split("Weight=")[1].replace(" ", "") 
+                        let wmap = weightStr.split(",")  
+                        if (wmap.size < 2) {
+                            logger.info("ERROR: Invalid Weight string format (expected 'group, weight'): ${predStr}")
+                            return result
                         }
-                        break
-                    }
-
-                    //检查是否包含"RemoteAddr="的配置格式
-                    if (trimmednextLine.startsWith("- Weight=")) {
-                        //提取"Query="后面的部分
-                        let weightdata1 = trimmednextLine.split("- Weight=")[1].split("#")[0].trim()
-                        //存入哈希表
-                        let weightpart1 = weightdata1.split(",")
-                        if (weightpart1.size < 2) {
-                            logger.info("ERROR: invalid Weight format: missing value regex -> ${trimmednextLine}")
-                            continue
-                        } else {
-                            let group1 = weightpart1[0].trim()
-                            let snumber = weightpart1[1].trim()
-                            let weight1 = Int64.parse(snumber)
-                            if (group1 != "" && weight1 >= 0) {
-                                weightmap.add(group1, weight1)
-
-                            } else {
-                                logger.info("ERROR: invalid Weight format: missing value regex -> ${trimmednextLine}")
-                                continue
-                            }
+                        let grouppart = wmap[0].replace(" ", "")
+                        let weightpart = wmap[1].replace(" ", "")
+                        if (grouppart.isEmpty() || weightpart.isEmpty()) {
+                            logger.info("ERROR: Invalid Weight string format (expected 'group, weight'): ${predStr}")
+                            return result
                         }
+                        let weightdata = Int64.parse(weightpart)
+                        weightmap.add(grouppart, weightdata)
                     }
-
-                    //检查是否包含"- name: Weight"的时间格式
-                    if (trimmednextLine.startsWith("- name: Weight")) {
-                        let lastcount = j + 1
-                        var nextcount = 0 //判断是否为连续行
-                        var group2 = ""
-                        var weight2 = -1
-
-                        for (k in lastcount .. length) { 
-                            let lastline = lines[k]
-                            let trimmedlastLine = lastline.trim()
-
-                            if (trimmedlastLine.startsWith("- id:")) {
-                                break
-                            }
-                            if (trimmedlastLine.startsWith("#") || trimmedlastLine.size == 0) {
-                                continue
-                            } else {
-                                nextcount = nextcount + 1
-                            }
-
-                            //检查是否包含"group:"的配置格式
-                            if (trimmedlastLine.startsWith("group:") && nextcount == 2) {
-                                //提取"group:"后面的部分
-                                let groupconfig = trimmedlastLine.split("group:", 2)[1].trim()
-                                if (groupconfig.size != 0) {
-                                    let groupdata2 = groupconfig.split("#")[0].trim()
-                                    if (groupdata2 != "") {
-                                        group2 = groupdata2
-                                    } else {
-                                        logger.info("ERROR: invalid group format: ${trimmednextLine}")
-                                        break
-                                    }
-                                } else {
-                                    logger.info("ERROR: invalid group format: ${trimmednextLine}")
-                                    break
-                                }
-                            }
-
-                            //检查是否包含"weight:"的配置格式
-                            if (trimmedlastLine.startsWith("weight:") && nextcount == 3) {
-                                //提取"weight:"后面的部分
-                                let weightconfig = trimmedlastLine.split("weight:", 2)[1].trim()
-                                if (weightconfig.size != 0) {
-                                    let weightdata2 = weightconfig.split("#")[0].trim()
-                                    if (weightdata2 != "") {
-                                        weight2 = Int64.parse(weightdata2)
-                                        if (group2 != "" && weight2 >= 0) {
-                                            weightmap.add(group2, weight2)
-                                        }
-                                    } else {
-                                        logger.info("ERROR: invalid weight format: ${trimmednextLine}")
-                                        break
-                                    }
-                                } else {
-                                    logger.info("ERROR: invalid weight format: ${trimmednextLine}")
-                                    break
-                                }
-                            }
+                } else if (ConfigManager.getKind(predVal.kind()) == 1) {
+                    let predObj = predVal.asObject().getFields()
+                    if (predObj.contains("name")) {
+                        let nameVal = predObj.get("name").getOrThrow()
+                        if (ConfigManager.getKind(nameVal.kind()) != 3 || nameVal.asString().getValue() != "weight") {
+                            continue  
                         }
+                        if (!predObj.contains("args")) {
+                            logger.info("ERROR: Missing 'args' in Weight object: ${predObj}")
+                            break
+                        }
+                        
+                        let pweight = predObj.get("args").getOrThrow()
+                        if (ConfigManager.getKind(pweight.kind()) != 1) {
+                            logger.info("ERROR: 'args' must be a JSON object")
+                            return result
+                        }
+                        let argsObj = pweight.asObject().getFields()
+                        if (!argsObj.contains("group") || !argsObj.contains("weight")) {
+                            logger.info("ERROR: Missing 'group' or 'weight' in Weight args: ${argsObj}")
+                            return result
+                        }
+                        let groupVal = argsObj.get("group").getOrThrow()
+                        let weightVal = argsObj.get("weight").getOrThrow()
+                        if (ConfigManager.getKind(groupVal.kind()) != 3 || ConfigManager.getKind(weightVal.kind()) != 4) {
+                            logger.info("ERROR: 'group' must be strings and 'weight' must be ints in Query: ${argsObj}")
+                            return result
+                        }
+                        let groupdata = groupVal.asString().getValue().replace(" ", "")
+                        let weightpart = weightVal.asInt().getValue()
+                        if (groupdata.isEmpty()) {
+                            logger.info("ERROR: Invalid Weight string format (expected 'group, weight'): ${argsObj}")
+                            return result
+                        }
+                        weightmap.add(groupdata, weightpart)
                     }
                 }
             }
+            result.add(routeId.replace('"', ""), weightmap)
+            routeIndex += 1
         }
-    return result
+        return result
     }
 }

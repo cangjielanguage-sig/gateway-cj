@@ -36,6 +36,13 @@ public class HttpSender {
     private static let logger:Logger = Logger.getLogger()
     public func send(context: Context, route: Route): Unit {
         var request: Request = context.request
+        var isHeadRequest: Bool = (request.method == "HEAD")
+        var backendMethod: String = String()
+        if (isHeadRequest) {
+            backendMethod = "GET"
+        } else {
+            backendMethod = request.method
+        }
         try {
             var routeURL = URL.parse(route.url)
             var url:URL = request.url.replace(scheme: routeURL.scheme, hostName: routeURL.hostName, port: routeURL.port)
@@ -73,7 +80,7 @@ public class HttpSender {
             headers.set("Host",routeURL.hostName)
 
             let client = clientBuilder.build()
-            var httpRequest: HttpRequest = HttpRequestBuilder().method(request.method)
+            var httpRequest: HttpRequest = HttpRequestBuilder().method(backendMethod)
                 .url(url)
                 .body(request.body)
                 .setHeaders(request.headers)
@@ -83,8 +90,13 @@ public class HttpSender {
             // 2. 发送 request
             let httpResponse = client.send(httpRequest)
             // 3. 读取response
-            //logger.info(resp)
+            // logger.info(resp)
             var response:Response = Response(httpResponse)
+            // 如果是 HEAD 请求，清理响应体和相关头部
+            if (isHeadRequest) {
+                // 设置空响应体
+                response.body = Array<Byte>()
+            }
             context.response = response
             // context.httpContext.responseBuilder.addHeaders(resp.headers).status(resp.status).body(resp.body).setTrailers(resp.trailers).version(resp.version).build()
             // 4. 关闭连接

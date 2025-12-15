@@ -79,7 +79,6 @@ public class DateConfigConverter {
                 result = zdt.inUTC().toString()
             }
         } else if (trimmed.contains("+") || trimmed.split("-").size == 4) {
-            println("测试节点：${trimmed}")
             //模式2：不包含时区ID，但应含偏移量
             try {
                 let dt = DateTime.parse(trimmed)
@@ -89,6 +88,7 @@ public class DateConfigConverter {
             let hasOffset = DateTime.parse(trimmed)
             result = hasOffset.inUTC().toString()
         } else if (trimmed.contains("T")) {
+            //模式3：自定义模式
             if (trimmed.contains(".")) {
                 let inputFormat1 = "yyyy-MM-ddTHH:mm:ss.S"
                 let hasOffset1 = DateTime.parse(trimmed, inputFormat1)

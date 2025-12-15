@@ -33,6 +33,7 @@ public class DispatcherHandler <: HttpRequestHandler {
     private let loadBalancer: LoadBalancer = LoadBalancer() //负载均衡器
     private let routePredicateHandlerMapping: RoutePredicateHandler = RoutePredicateHandler() //匹配路由
     private let filterHandler: FilterHandler = FilterHandler() // 过滤器 
+    private let weightedDispatcher: WeightedRouteDispatcher = WeightedRouteDispatcher() // 权重选择器
     public init(){
         
     }
@@ -44,7 +45,12 @@ public class DispatcherHandler <: HttpRequestHandler {
         var globalFilterList = GlobalParams.globalFilterList
         let routeList: List<Route> = routePredicateHandlerMapping.getRoutesByPredicate(context, allRouteList) //路由匹配
         if (routeList.size > 0) {
-            let route = routeList.first.getOrThrow()
+            var selectedRoute: Option<Route> = weightedDispatcher.selectBestRoute(routeList, context) //权重选择
+            if (selectedRoute.isNone()) {
+                selectedRoute = Some(routeList.first.getOrThrow())
+            }
+            //let route = routeList.first.getOrThrow()
+            let route = selectedRoute.getOrThrow()
             loadBalancer.selectService(route)  //负载均衡器
             filterHandler.executeFilter(context, route, globalFilterList) //执行路由过滤器
             var response = context.response

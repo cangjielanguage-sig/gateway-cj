@@ -51,7 +51,10 @@ public class RoutePredicateHandler {
 
             if (allMatch) {
                 resultRouteList.add(route)
-                break
+                /**
+                * 分流功能允许匹配多条路由
+                * 分流异常自动触发分流器的安全兜底功能，此时默认选择第一个
+                */
             }
         }
 

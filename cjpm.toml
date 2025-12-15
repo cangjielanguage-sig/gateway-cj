@@ -2,7 +2,7 @@
   cjc-version = "1.0.0"
   name = "gateway_cj"
   description = "The API Gateway for Cangjie"
-  version = "1.0.0"
+  version = "1.0.1"
   target-dir = ""
   src-dir = "src"
   output-type = "executable"

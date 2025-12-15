@@ -11,6 +11,7 @@
 ## <img alt="" src="./docs/images/readme-icon-introduction.png" style="display: inline-block;" width=3%/> 1 介绍
 
 仓颉原生微服务网关。已适配仓颉1.0.0 LTS版本 <br>
+
 # 快速开始
 
 解压介质包，结构如下
@@ -353,6 +354,27 @@ gateway:
         - StripPrefix=2
 ```
 
+## RequestRateLimiter过滤器
+
+RequestRateLimiter过滤器可以在请求向下游转发时，根据配置要求进行限流
+
+配置示例
+
+```
+gateway:
+  routes:
+    - id: case  
+      uri: http://example.org/
+      predicates:
+        - Path=/case
+      filters:
+        - RequestRateLimiter=rate:10,capacity:20
+```
+
+rate参数表示允许的请求处理速率，用于控制每秒允许处理的请求数；
+
+capacity参数表示令牌桶的容量，控制允许处理的突发请求上限。
+
 # nacos
 
 您可以新增gateway.nacos配置项（非必填）来对接nacos服务
@@ -392,6 +414,10 @@ gateway:
 
 它会将apollo上的配置与本地配制进行合并，当配置项两边都有时，以本地配置优先。
 
+支持token和accesskey两种方式获取apollo上的配置，两种方式不可同时配置，请使用时注意区分：
+
+利用token访问拉取配置时，server-addr的端口使用服务配置端口（一般是8070）；利用accesskey访问拉取配置时，server-addr的端口使用管理端端口（一般是8080）。
+
 ## 配置示例如下
 
 ```yaml
@@ -399,6 +425,19 @@ gateway:
   apollo:
     token: token
     server-addr: http://127.0.0.1:8070
+    env: LOCAL
+    appid: appid
+    cluster: default
+    namespace: config.yaml
+```
+
+或
+
+```yaml
+gateway:
+  apollo:
+    access-key-secret: accesskey
+    server-addr: http://127.0.0.1:8080
     env: LOCAL
     appid: appid
     cluster: default
@@ -481,8 +520,12 @@ gateway:
       password: nacos
       namespace: public
   apollo:
-    token: token
-    server-addr: http://127.0.0.1:8070
+    #方式1：通过token拉取
+    # token: token
+    # server-addr: http://127.0.0.1:8070
+    #方式2：通过accesskey
+    access-key-secret: "1cf998c4e2ad4704b45a98a509d15719" 
+    server-addr: http://127.0.0.1:8080
     env: LOCAL
     appid: app
     cluster: default
@@ -517,6 +560,7 @@ gateway:
         - SetResponseHeader=key:value
         - SetStatus=200
         - StripPrefix=2
+        - RequestRateLimiter=rate:10,capacity:20
     - id: RouteObjConf
       uri: http://example.org/
       predicates:
