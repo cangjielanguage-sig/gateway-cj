@@ -276,7 +276,6 @@ public class ServerManager {
             let client = ApolloClientWithAccessKey(appid, cluster, namespace, serverAddr, accesskey)
             var config = client.getConfig()
             let apolloConfig = ConfigManager.readYamlFromBuffer(config.toArray())
-            println(apolloConfig.toJsonString())
             return apolloConfig
         }
     }

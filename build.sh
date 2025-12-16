@@ -2,7 +2,7 @@
 SCRIPT_PATH="$(dirname "$(readlink -f "$0")")"
 cd ${SCRIPT_PATH}
 
-VERSION=1.0.1
+VERSION=1.0.0
 
 cjpm clean
 cjpm build -o gateway

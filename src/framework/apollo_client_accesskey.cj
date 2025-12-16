@@ -53,12 +53,13 @@ class ApolloClientWithAccessKey {
     }
 
     public func getConfig(): String {
-        let ip = "127.0.0.1"
+        // let startCPUProfiling()
+        // let ip = "" //灰度处理
+        // let query = "ip=" + ip
+        // let fullPathWithQuery = path + "?" + query
         let path = "/configs/" + this.appId + "/" + this.cluster + "/" + this.namespace
-        let query = "ip=" + ip
-        let fullPathWithQuery = path + "?" + query
+        let fullPathWithQuery = path
         let url = this.configServiceAddress + fullPathWithQuery
-
         // 获取当前毫秒时间戳
         let timestamp = DateTime.now().toUnixTimeStamp().toMilliseconds().toString()
 
