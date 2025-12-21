@@ -34,7 +34,10 @@ import std.collection.*
 import std.unicode.UnicodeStringExtension
 import gateway_cj.framework.log.Logger as Log
 import gateway_cj.framework.apollo.*
-
+import stdx.crypto.digest.*
+import std.convert.*
+import std.crypto.digest.*
+import stdx.encoding.hex.*
 import stdx.net.tls.*
 import stdx.crypto.x509.{X509Certificate, PrivateKey}
 import stdx.log.*
@@ -56,6 +59,8 @@ public class NaiveDistributor <: HttpRequestDistributor {
 
 public class ServerManager {
     private static let logger:Log = Log.getLogger()
+    private static var configDigest=""
+
     private static func loadGlobals(globalsObj : JsonObject) : List<GlobalFilter> {
         // 加载全局配置
         if (globalsObj.get("connect-timeout").isSome()) {
@@ -161,10 +166,13 @@ public class ServerManager {
     }
 
     private static func runTask(intervalMs : Int64) : Unit {
-        spawn {
-            =>
-
+        spawn {=>
             while (true) {
+                //休眠
+                if (intervalMs > 0) {
+                    sleep(intervalMs * Duration.millisecond)
+                }
+                //logger.debug("updating configuration.")
                 try {
                     let localConfigPath = GlobalParams.localConfigPath
                     loadAllConfig(localConfigPath)
@@ -172,10 +180,6 @@ public class ServerManager {
                     logger.info("更新配置失败: ${e.message}")
                 }
 
-                //让出执行权，休眠指定时间
-                if (intervalMs > 0) {
-                    sleep(intervalMs * Duration.millisecond)
-                }
             }
         }
     }
@@ -414,7 +418,34 @@ public class ServerManager {
             loadRoutes(routesOpObj.getOrThrow().asArray())
         }
 
+        if (ConfigManager.getKind(serverObj.kind()) == 1) {
+            var serverConfigObj = serverObj.asObject()
+            if (serverConfigObj.get("output-console").isSome()) {
+                var outputConsole = serverConfigObj.get("output-console").getOrThrow().asBool().getValue()
+
+                if (outputConsole) {
+                    let tl = SimpleLogger(getStdOut())
+                    tl.level = LogLevel.DEBUG
+                    setGlobalLogger(tl)
+                }
+            }
+        }
+
+        printDifferences(config)
         return serverObj
+    }
+    private static func printDifferences(config:JsonValue){
+        var jsonString = config.toJsonString()
+
+        var md5Instance = MD5()
+        md5Instance.write(jsonString.toArray())
+        var md: Array<Byte> = md5Instance.finish()
+        var md5Result: String = toHexString(md)
+
+        if(configDigest != md5Result){
+            logger.info(jsonString)
+            configDigest = md5Result
+        }
     }
 
     public static func startServer(localConfigPath : String) : Unit {
@@ -428,9 +459,6 @@ public class ServerManager {
 
         if (ConfigManager.getKind(serverValue.kind()) == 1) {
             serverObj = serverValue.asObject()
-            if (serverObj.get("output-console").isSome()) {
-                outputConsole = serverObj.get("output-console").getOrThrow().asBool().getValue()
-            }
             if (serverObj.get("interval-ms").isSome()) {
                 intervalMs = serverObj.get("interval-ms").getOrThrow().asInt().getValue()
                 GlobalParams.intervalMs = intervalMs
@@ -443,16 +471,10 @@ public class ServerManager {
                 port = serverObj.get("port").getOrThrow().asInt().getValue()
             }
         }
-
-        if (outputConsole) {
-            let tl = SimpleLogger(getStdOut())
-            tl.level = LogLevel.DEBUG
-            setGlobalLogger(tl)
-        }
         
         // 配置分流选择器
-        let configObj = serverValue.asObject()
-        WeightRoutingManager.shared.loadWeightConfiguration(configObj)
+        //let configObj = serverValue.asObject()
+        //  WeightRoutingManager.shared.loadWeightConfiguration(configObj)
 
         var builder = ServerBuilder().addr(host).port(UInt16(port)).distributor(NaiveDistributor())
         var httpStr = "http"

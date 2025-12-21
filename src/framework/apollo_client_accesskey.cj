@@ -104,8 +104,9 @@ class ApolloClientWithAccessKey {
     //从返回报文中提取configurations.content字段
     private func extract(body:String):String{
         var jsonValue = JsonValue.fromStr(body)
-        var yaml = jsonValue.asObject().get("configurations").getOrThrow().asObject().get("content").getOrThrow().toString()
-        return yaml
+        var jsonValueContent=jsonValue.asObject().get("configurations").getOrThrow().asObject().get("content").getOrThrow().asString().getValue()
+        //var yaml = jsonValue.asObject().get("configurations").getOrThrow().asObject().get("content").getOrThrow().toString()
+        return jsonValueContent
     }
 }
 

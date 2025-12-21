@@ -78,7 +78,7 @@ public class ApolloClientwithToken{
     //从返回报文中提取configurations.content字段
     private func extract(body:String):String{
         var jsonValue = JsonValue.fromStr(body)
-        var yaml = jsonValue.asObject().get("configurations").getOrThrow().asObject().get("content").getOrThrow().toString()
+        var yaml = jsonValue.asObject().get("configurations").getOrThrow().asObject().get("content").getOrThrow().asString().getValue()
         return yaml
     }
 
